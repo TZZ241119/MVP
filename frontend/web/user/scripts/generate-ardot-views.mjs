@@ -40,7 +40,7 @@ function extractFrame(id) {
 const styles = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)]
   .map((m) => m[1])
   .join('\n')
-  .replace(/url\(['"]?assets\//g, "url('../assets/ardot/")
+  .replace(/url\(['"]?assets\/([^'")]+)['"]?\)/g, "url('../assets/ardot/$1')")
 
 const defsMatch = html.match(/<svg style="position:absolute;width:0;height:0;overflow:hidden">[\s\S]*?<\/svg>/)
 if (!defsMatch) throw new Error('svg defs not found')
@@ -83,6 +83,8 @@ const inputMap = [
   ['例如：考研英语真题解析 全新未拆封', 'text', 'title'],
   ['例如：去年 9 月购入，9 成新，答案册和笔记都在，东区宿舍楼下自提。', 'textarea', 'description'],
   ['留下你的问题，例如：可以便宜一点吗？可以约在教学楼当面看货吗？', 'textarea', 'message'],
+  ['请选择分类', 'select', 'categoryId'],
+  ['0.00', 'number', 'price'],
 ]
 
 function transformMarkup(markup) {
@@ -92,18 +94,26 @@ function transformMarkup(markup) {
       `<div class="div1" data-pagx-text="${escapeRegExp(placeholder)}"[\\s\\S]*?<\\/div>`,
       'g',
     )
-    const tag =
-      type === 'textarea'
-        ? `<textarea class="ardot-input ardot-textarea" v-model="logic.form.${field}" placeholder="${placeholder}"></textarea>`
-        : `<input class="ardot-input" type="${type}" v-model="logic.form.${field}" placeholder="${placeholder}" />`
+    let tag
+    if (type === 'textarea') {
+      tag = `<textarea class="ardot-input ardot-textarea" v-model="logic.form.${field}" placeholder="${placeholder}"></textarea>`
+    } else if (type === 'select') {
+      tag = `<select class="ardot-input" v-model="logic.form.${field}"><option value="">请选择分类</option><option v-for="category in logic.categories" :key="category.id" :value="category.id">{{ category.name }}</option></select>`
+    } else if (type === 'number') {
+      tag = `<input class="ardot-input" type="number" min="0" step="0.01" v-model="logic.form.${field}" placeholder="${placeholder}" />`
+    } else {
+      tag = `<input class="ardot-input" type="${type}" v-model="logic.form.${field}" placeholder="${placeholder}" />`
+    }
     out = out.replace(pattern, tag)
   }
 
   out = out.replace(/<div class="div1" data-pagx-text="([^"]*)"([^>]*)>([\s\S]*?)<\/div>/g, (full, text, attrs, inner) => {
+    const jsText = text.replace(/&#10;/g, '\n')
+    const expr = JSON.stringify(jsText)
     const firstSpan = inner.match(/<span[^>]*>/)
-    if (!firstSpan) return `${full.replace(inner, `{{ text(${JSON.stringify(text)}) }}`)}`
+    if (!firstSpan) return `${full.replace(inner, `{{ text(${expr}) }}`)}`
     return `<div class="div1" data-pagx-text="${text}"${attrs}>${firstSpan[0]}{{
-      text(${JSON.stringify(text)})
+      text(${expr})
     }}</span></div>`
   })
   return out
